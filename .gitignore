@@ -1,0 +1,31 @@
+# Dataset pesado do Kaggle (493 MB) e CSVs locais
+dataset/
+codicoFOnte/dataset/*.csv
+modelosDeArtigos/
+relatorio/precisa/
+
+# Elixir / Erlang
+codicoFOnte/api_elixir/_build/
+codicoFOnte/api_elixir/deps/
+**/erl_crash.dump
+
+# Haskell
+codicoFOnte/api-haskell/dist-newstyle/
+codicoFOnte/api-haskell/servidor
+*.o
+*.hi
+
+# Arquivos temporários de compilação LaTeX
+*.aux
+*.log
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.out
+*.synctex.gz
+
+# Sistema operacional / Python
+__pycache__/
+*.pyc
+.DS_Store

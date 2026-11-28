@@ -1,0 +1,352 @@
+\documentclass[sigconf]{acmart}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[brazil]{babel}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{placeins}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric}
+
+%% Formato CBSoft / SBES (ACM-like sem bloco ACM Reference e sem copyright)
+\settopmatter{printacmref=false}
+\renewcommand\footnotetextcopyrightpermission[1]{}
+\setcopyright{none}
+
+\acmConference[SBES 2026]{40th Brazilian Symposium on Software Engineering}{September 8--11, 2026}{São Paulo, SP, Brazil}
+
+%% Rótulos em Português
+\renewcommand\abstractname{Resumo}
+\renewcommand\keywordsname{Palavras-chave}
+\renewcommand\refname{Referências}
+
+\begin{document}
+
+\title[Eficiência Energética entre Elixir e Haskell em Aplicações Web]{Eficiência Energética na Programação Funcional: Uma Análise Comparativa entre Elixir e Haskell em Aplicações Web}
+
+\author{Tailan de Souza Oliveira}
+\affiliation{%
+  \institution{Campus Quixadá, Universidade Federal do Ceará}
+  \city{Quixadá}
+  \country{Brasil}
+}
+\email{tailansouza@alu.ufc.br}
+
+\author{Kaio Davidson Santos Sampaio}
+\affiliation{%
+  \institution{Campus Quixadá, Universidade Federal do Ceará}
+  \city{Quixadá}
+  \country{Brasil}
+}
+\email{kaiodavidson@alu.ufc.br}
+
+\renewcommand{\shortauthors}{Oliveira e Sampaio}
+\renewcommand{\shorttitle}{Eficiência Energética entre Elixir e Haskell em Aplicações Web}
+
+\begin{abstract}
+A sustentabilidade de \textit{software} tornou-se um critério central de qualidade diante do alto consumo energético em servidores web. Este trabalho compara o consumo de energia e o desempenho entre Elixir, executada na máquina virtual BEAM, e Haskell, compilada para código nativo, em uma aplicação web com renderização HTML pura no servidor, técnica conhecida como \textit{Server-Side Rendering} ou SSR, para análise de transações financeiras. Os testes foram executados em sessão isolada de terminal com leitura direta dos sensores físicos Intel RAPL sobre o conjunto real PaySim em fluxo contínuo, ou \textit{streaming}, nas escalas de 100 mil, 1 milhão, 3 milhões e 6.362.620 registros completos, com três repetições de 12 requisições concorrentes e medição individual de seis operações. Os resultados mostram que, ao ler e converter dados diretamente em blocos de texto \textit{ByteString}, Haskell consumiu de 77,8\% a 81,1\% menos energia, atingiu vazão até 5,03$\times$ maior e obteve produto energia-atraso, ou EDP, até 24,9$\times$ menor que Elixir, usando menos memória física em todos os testes.
+\end{abstract}
+
+\keywords{Software Sustentável, Eficiência Energética, Programação Funcional, Elixir, Haskell, Aplicações Web}
+
+\frenchspacing
+\maketitle
+
+\section{Introdução}
+
+O crescimento de serviços digitais e sistemas com grande volume de dados aumentou o gasto elétrico e as emissões de carbono na área de Tecnologia da Informação e Comunicação, ou TIC~\cite{verdecchia2021green,sbc_compbr2026}. Assim, a sustentabilidade deixou de ser apenas uma questão de \textit{hardware} e passou a integrar os atributos de qualidade de \textit{software}~\cite{naumann2011greensoft,calero2015green}. Escolhas de projeto como linguagem, estruturas de dados e leitura de arquivos afetam diretamente a energia consumida em produção~\cite{pereira2017energy,pinto2017energy}.
+
+Na programação funcional, Elixir e Haskell seguem caminhos distintos. Elixir é uma linguagem funcional projetada para alta concorrência; seus tipos são verificados em execução e ela opera sobre a máquina virtual BEAM, originada no Erlang, dividindo o trabalho em milhares de microprocessos isolados que trocam mensagens~\cite{cesarini2016designing}. Já Haskell é uma linguagem funcional pura, cujas funções não alteram dados externos, com verificação estática de tipos antes da execução. Ela compila para código de máquina pelo compilador GHC, sigla para \textit{Glasgow Haskell Compiler}, e adota avaliação preguiçosa, ou \textit{lazy evaluation}, calculando valores apenas quando são necessários~\cite{marlow2013parallel}.
+
+Embora estudos anteriores tenham comparado linguagens em exercícios matemáticos isolados~\cite{pereira2021ranking,georgiou2018analyzing}, faltam avaliações empíricas de linguagens funcionais em aplicações web completas processando milhões de registros reais. Este trabalho investiga as diferenças de energia e desempenho entre Elixir e Haskell em um sistema web SSR de análise financeira sobre toda a base real PaySim de 6.362.620 transações.
+
+Para responder a esse problema, o artigo entrega três contribuições principais. Primeiro, implementa duas aplicações web equivalentes sem JavaScript no navegador processando até 100\% dos dados reais. Segundo, desenvolve módulos nativos de auto-medição em Elixir e Haskell com leitura física via Intel RAPL em sessão isolada. Terceiro, apresenta a curva de escalabilidade energética de 100 mil a 6,36 milhões de registros junto ao custo isolado de cada operação analítica.
+
+\section{Fundamentação Teórica}
+
+A sustentabilidade de \textit{software} busca reduzir impactos ambientais, econômicos e sociais ao longo do ciclo de vida do sistema~\cite{naumann2011greensoft,sbc_manifesto2022}. Na esfera ambiental, o conceito de \textit{Green Software}, ou \textit{software} verde, foca em construir sistemas que consumam menos energia~\cite{verdecchia2021green,venters2018sustainability,sbc_compbr2026}. Modelos como o GREENSOFT~\cite{naumann2011greensoft} e guias de qualidade sustentável~\cite{calero2015green,andrikopoulos2022sustainability} mostram que a eficiência energética depende diretamente da velocidade, do uso de memória e da organização do código~\cite{pinto2017energy}.
+
+Em física aplicada à computação, a energia elétrica $E$ em Joules consumida por uma tarefa resulta da potência média $P$ em Watts demandada pelo equipamento multiplicada pelo tempo de execução $\Delta t$ em segundos:
+\begin{equation}
+  E = P \cdot \Delta t
+\end{equation}
+Essa relação física básica foi adotada nos estudos de Pereira et al.~\cite{pereira2017energy} e Georgiou et al.~\cite{georgiou2018analyzing} para explicar o princípio de \textit{race-to-idle}: ela serve para mostrar que, mesmo quando uma linguagem usa mais potência momentânea, concluir a tarefa mais rápido reduz $\Delta t$ e permite ao processador voltar antes ao repouso, economizando energia total.
+
+Entretanto, medir apenas $E$ pode esconder lentidão excessiva se um sistema gastar pouca potência por muito tempo. Para resolver isso, usa-se o Produto Energia-Atraso, ou \textit{Energy-Delay Product}, abreviado como $\text{EDP}$, que multiplica a energia $E$ em Joules pelo tempo $\Delta t$ em segundos:
+\begin{equation}
+  \text{EDP} = E \cdot \Delta t
+\end{equation}
+Essa fórmula foi proposta e aplicada à comparação de linguagens por Georgiou et al.~\cite{georgiou2018analyzing} e foi escolhida neste trabalho porque penaliza ao mesmo tempo soluções lentas e soluções que desperdiçam energia, oferecendo um critério único de qualidade entre desempenho e sustentabilidade.
+
+Para medir $E$ com precisão, processadores Intel oferecem a interface RAPL, sigla para \textit{Running Average Power Limit}, com sensores internos em microjoules~\cite{david2010rapl,liu2015jrapl}. Quando não há permissão de leitura ao RAPL, modelos lineares baseados em uso de CPU e limite térmico TDP oferecem boas estimativas~\cite{fan2007power,rivoire2008comparison,kansal2010power}.
+
+Nos modelos de execução funcional, a BEAM do Elixir isola cada tarefa com coletor de lixo próprio, mecanismo que libera memória não usada, e usa compilação \textit{Just-In-Time}, ou JIT, traduzindo código em tempo de execução~\cite{cesarini2016designing}, o que garante concorrência robusta, mas gera custo extra em laços longos. Em contraste, Haskell gera código nativo e usa avaliação preguiçosa~\cite{marlow2013parallel}; porém, cálculos pendentes chamados \textit{thunks} podem pressionar a memória se não houver controle estrito~\cite{lima2016haskell,lima2019haskell}, assim como conversões entre listas de caracteres e blocos contíguos \textit{ByteString}.
+
+Na camada web, escolher bibliotecas enxutas também influencia o gasto elétrico. Enquanto servidores em Elixir combinam a especificação \texttt{Plug} com motores HTTP leves como \texttt{Bandit}, servidores nativos em Haskell operam sobre \textit{sockets} TCP, evitando camadas pesadas de abstração que inflam o uso base de CPU e memória~\cite{khrouf2025energy,rani2024energy}.
+
+\section{Trabalhos Relacionados}
+
+Na Engenharia de Software verde, Hindle~\cite{hindle2012green} propôs o \textit{Green Mining} para relacionar mudanças de código ao gasto elétrico, enquanto Manotas et al.~\cite{manotas2016empirical} mapearam barreiras práticas relatadas por desenvolvedores. Comparando linguagens, Pereira et al.~\cite{pereira2017energy,pereira2021ranking} avaliaram 27 linguagens algorítmicas, mostrando que compilação nativa reduz tempo e energia, e Georgiou et al.~\cite{georgiou2018analyzing} analisaram compromissos via EDP.
+
+No nível de código e APIs, Şahin et al.~\cite{sahin2014refactoring} mostraram que refatorações podem elevar ou reduzir energia, Linares-Vásquez et al.~\cite{linares2014mining} identificaram chamadas de alto gasto, Cruz e Abreu~\cite{cruz2019catalog} catalogaram padrões energéticos e Procaccianti et al.~\cite{procaccianti2016empirical} validaram boas práticas de desenvolvimento. Na comunidade da SBC, estudos recentes tratam de computação científica~\cite{sbc_wscad2023}, evolução energética em sistemas Linux~\cite{sbc_sscad2024}, mapeamentos sistemáticos~\cite{sbc_ersimt2025} e listas de verificação, ou \textit{checklists}, para aplicações web~\cite{sbc_sbes2026_checklist}.
+
+Em programação funcional e web, Lima et al.~\cite{lima2016haskell,lima2019haskell} estudaram avaliação estrita e concorrência em Haskell, enquanto Rani et al.~\cite{rani2024energy} e Khrouf et al.~\cite{khrouf2025energy} destacaram o impacto de padrões web e serialização de saída no consumo de servidores. Outros autores investigaram \textit{threads}~\cite{pinto2014thread}, aplicações móveis~\cite{oliveira2017study}, otimização via RAPL~\cite{liu2015jrapl} e arquiteturas sustentáveis~\cite{venters2018sustainability,andrikopoulos2022sustainability}. Diferentemente desses trabalhos, nosso estudo compara Elixir e Haskell em uma aplicação web SSR completa com 6,36 milhões de registros reais medidos via RAPL, avaliando tanto a curva de escalabilidade quanto o custo isolado de cada rota.
+
+\section{Metodologia}
+
+Seguindo Wohlin et al.~\cite{wohlin2012experimentation}, o estudo responde a três questões de pesquisa. A RQ1 investiga as diferenças de energia e EDP entre Elixir e Haskell de 100 mil a 6,36 milhões de registros. A RQ2 verifica como tempo, vazão, CPU e memória RSS se relacionam com a energia. A RQ3 analisa como a escala de dados e o tipo de operação, comparando paginação parcial contra leitura completa, afetam a escalabilidade energética relativa.
+
+\subsection{O Conjunto de Dados PaySim}
+
+Adotamos na íntegra o \textit{dataset} público PaySim~\cite{lopezrojas2016paysim}\footnote{Disponível em: \url{https://www.kaggle.com/datasets/ealaxi/paysim1}}, gerado a partir de registros reais de dinheiro móvel na África, contendo 6.362.620 transações em um arquivo CSV de 493~MB. A Tabela~\ref{tab:paysim} resume as colunas usadas, destacando o campo temporal \texttt{step} em horas simuladas, a categoria \texttt{type}, os valores financeiros e o indicador \texttt{isFraud}, que permitem filtrar períodos e calcular saldos em uma única leitura.
+
+\begin{table}[H]
+  \centering
+  \caption{Principais colunas do conjunto de dados PaySim utilizadas no sistema.}
+  \label{tab:paysim}
+  \scriptsize
+  \begin{tabular}{lll}
+    \toprule
+    Coluna & Tipo & Descrição \\
+    \midrule
+    \texttt{step} & Inteiro & Hora simulada da operação (1 a 743) \\
+    \texttt{type} & Texto & Categoria (\texttt{PAYMENT}, \texttt{TRANSFER}, etc.) \\
+    \texttt{amount} & Decimal & Valor monetário da transação \\
+    \texttt{nameOrig} & Texto & Identificador da conta de origem \\
+    \texttt{oldbalanceOrg} & Decimal & Saldo da conta de origem antes da ação \\
+    \texttt{newbalanceOrig} & Decimal & Saldo da conta de origem após a ação \\
+    \texttt{nameDest} & Texto & Identificador da conta de destino \\
+    \texttt{isFraud} & Binário & Indicador de transação fraudulenta (0/1) \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Funcionamento da Aplicação e do Código}
+
+Ambas as aplicações implementam seis rotas web SSR sem JavaScript no navegador. Como o HTML gerado é apenas texto estruturado produzido pelas funções nativas de Elixir e Haskell, a avaliação inclui o custo real da camada HTTP e da serialização de saída~\cite{rani2024energy,khrouf2025energy}. Ao receber uma requisição \texttt{GET}, cada servidor lê o CSV em \textit{streaming} com memória constante e retorna a página pronta. A rota inicial calcula estatísticas globais, variação média de saldo e fraudes; a rota de filtro soma transações no intervalo de horas solicitado; o agrupamento por tipo consolida totais e médias para cada categoria; o \textit{top} seleciona as maiores transações; e o relatório reúne resumo diário, categorias e cinco maiores valores em uma única passada. A Tabela~\ref{tab:rotas} mostra a diferença central entre a paginação de curto-circuito em $O(k)$ e as cinco rotas analíticas que leem todo o arquivo em $O(N)$.
+
+\begin{table}[H]
+  \centering
+  \caption{Funcionalidades web SSR implementadas nas duas linguagens.}
+  \label{tab:rotas}
+  \scriptsize
+  \begin{tabular}{lll}
+    \toprule
+    Rota HTTP & Funcionalidade & Leitura \\
+    \midrule
+    \texttt{/} & Estatísticas gerais e saldo médio & $O(N)$ \\
+    \texttt{/ui/transactions} & Consulta paginada (\texttt{offset}, \texttt{limit}) & $O(k)$ \\
+    \texttt{/ui/filter} & Filtro por horas (\texttt{start\_step}, \texttt{end\_step}) & $O(N)$ \\
+    \texttt{/ui/by-category} & Agrupamento por \texttt{type} e fraudes & $O(N)$ \\
+    \texttt{/ui/top} & Seleção das $N$ maiores transações & $O(N)$ \\
+    \texttt{/ui/report} & Relatório diário e resumo consolidado & $O(N)$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Em Elixir 1.14.0 sobre Erlang/OTP 25 com JIT, o roteador usa \texttt{Plug} e \texttt{Bandit} 1.4.2; a leitura emprega \texttt{File.stream!} com \textit{read-ahead} e \textit{buffer} em C na BEAM, dividindo colunas com \texttt{String.split}, convertendo números via \texttt{Integer.parse} e \texttt{Float.parse} e acumulando em \texttt{Enum.reduce} antes de montar o HTML em \texttt{HtmlView}. Para a rota de maiores transações, mantém-se uma lista ordenada de tamanho fixo durante a leitura para evitar ordenar milhões de registros.
+
+Em Haskell com GHC 9.4.7 e \texttt{-O2 -threaded -rtsopts}, o servidor usa \textit{sockets} TCP via \texttt{Network.Socket} e \textit{green threads} com \texttt{forkIO}; a leitura em blocos de 32~KiB usa \texttt{Data.ByteString.Lazy.Char8}, dobra estrita \texttt{foldl'} com \textit{BangPatterns} contra \textit{thunks}, mapas estritos \texttt{Data.Map.Strict} e conversão numérica direta \texttt{parseDouble} sobre \texttt{ByteString} sem alocar listas \texttt{[Char]}. Assim, cada linha é processada e descartada imediatamente após atualizar os acumuladores.
+
+\subsection{Protocolo de Testes, Coleta e Equações}
+
+A Figura~\ref{fig:arquitetura} mostra que cada linguagem executa seu próprio \textit{benchmark} diretamente sobre os dados, sem cliente externo de rede. Os testes rodaram em um Lenovo LOQ 15IAX9E com processador 12th Gen Intel Core i5-12450HX de 12 \textit{threads} lógicas, 16,0~GiB de RAM DDR5-4800 e Ubuntu 24.04.5 LTS de 64 bits.
+
+Para garantir medição física limpa e sem interferência externa, o protocolo de execução seguiu quatro passos rigorosos. Primeiro, encerraram-se todos os aplicativos gráficos e navegadores, mantendo aberto apenas o terminal do Linux. Segundo, os programas foram executados com privilégios administrativos via \texttt{sudo} para liberar a leitura direta dos sensores físicos Intel RAPL. Terceiro, antes de cada bateria realizou-se uma etapa de aquecimento para estabilizar o compilador JIT e o \textit{cache} de disco do sistema operacional. Quarto, em cada escala progressiva de 100 mil, 1 milhão, 3 milhões e 6,36 milhões de registros completos, executaram-se 3 repetições independentes de um lote com 12 requisições concorrentes divididas entre 6 trabalhadores simultâneos, além da medição isolada de uma requisição para cada uma das 6 rotas sobre os 6,36 milhões completos.
+
+\begin{figure}[H]
+  \centering
+  \begin{tikzpicture}[
+    node distance=0.45cm and 0.55cm,
+    box/.style={draw, rounded corners=2pt, align=center, font=\scriptsize, minimum height=0.65cm, inner sep=4pt, fill=gray!8},
+    arr/.style={-{Stealth[length=2mm]}, thick}
+  ]
+    \node[box] (csv) {Base PaySim\\(100k a 6,36M)};
+    \node[box, right=of csv] (mon) {Benchmark Nativo\\(3 repetições)};
+    \node[box, below left=0.55cm and -0.15cm of mon] (elx) {SSR Elixir\\(BEAM)};
+    \node[box, below right=0.55cm and -0.15cm of mon] (hsk) {SSR Haskell\\(GHC Nativo)};
+    \node[box, below=1.45cm of mon] (res) {results.txt: Energia RAPL,\\EDP, Tempo, CPU, RSS, Req/s};
+
+    \draw[arr] (csv) -- (mon);
+    \draw[arr] (mon) -- (elx);
+    \draw[arr] (mon) -- (hsk);
+    \draw[arr] (elx) |- (res);
+    \draw[arr] (hsk) |- (res);
+  \end{tikzpicture}
+  \caption{Arquitetura experimental e coleta nativa de métricas.}
+  \Description{Diagrama mostrando a base PaySim alimentando os benchmarks nativos em Elixir e Haskell.}
+  \label{fig:arquitetura}
+\end{figure}
+
+Durante cada lote de $R = 12$ requisições, mede-se o tempo decorrido $\Delta t$ em segundos pela diferença entre os instantes final $t_{\text{fim}}$ e inicial $t_{\text{início}}$, obtidos via \texttt{System.monotonic\_time} no Elixir e \texttt{getCurrentTime} no Haskell, para calcular a vazão $V$ em requisições por segundo. Seja também $T_{\text{CPU}}$ o tempo total somado de trabalho dos núcleos, lido em \texttt{/proc/self/stat} no Elixir e via \texttt{getCPUTime} de \texttt{System.CPUTime} no Haskell, que permite obter o uso de CPU em múltiplos núcleos $U_{\text{multi}}$ em porcentagem:
+\begin{equation}
+  \Delta t = t_{\text{fim}} - t_{\text{início}}, \qquad V = \frac{R}{\Delta t}, \qquad U_{\text{multi}} = \frac{T_{\text{CPU}}}{\Delta t} \times 100\%
+\end{equation}
+As equações de $\Delta t$ e $V$ seguem o padrão de experimentação de Wohlin et al.~\cite{wohlin2012experimentation} e foram escolhidas para quantificar a capacidade real de atendimento do servidor web ao usuário final. Já a formulação de $U_{\text{multi}}$, empregada por Kansal et al.~\cite{kansal2010power} a partir dos contadores do núcleo Linux, serve para verificar quanto dos 12 núcleos lógicos cada linguagem mobiliza em paralelo durante o processamento.
+
+O pico de memória $\text{RSS}_{\text{pico}}$ em MB registra o maior valor de \texttt{VmRSS} em \texttt{/proc/self/status}, indicando a RAM física realmente ocupada pelo processo. Para medir a energia $E$ em Joules sem depender de estimativas indiretas, lê-se diretamente os registradores Intel RAPL em \texttt{energy\_uj}, onde $E_{\text{início}}$ e $E_{\text{fim}}$ são as leituras acumuladas em microjoules antes e após o lote, obtendo-se também o $\text{EDP}$:
+\begin{equation}
+  E = (E_{\text{fim}} - E_{\text{início}}) \times 10^{-6}, \qquad \text{EDP} = E \cdot \Delta t
+\end{equation}
+A conversão direta de microjoules do RAPL para Joules foi definida por David et al.~\cite{david2010rapl} e aplicada ao perfilamento de código por Liu et al.~\cite{liu2015jrapl}, sendo escolhida por capturar o gasto elétrico real do pacote do processador com alta precisão. Já o $\text{EDP}$, formulado por Georgiou et al.~\cite{georgiou2018analyzing}, foi escolhido para equilibrar velocidade e consumo elétrico em uma única métrica comparativa. Caso o acesso ao RAPL seja restrito em outro ambiente, os módulos contam também com alternativa baseada no modelo linear de potência com TDP de 45~W e repouso de 8~W~\cite{fan2007power,rivoire2008comparison}. Um \textit{script} Python lê apenas os arquivos \texttt{results.txt} e \texttt{results\_ops.txt} para gerar os gráficos.
+
+\section{Resultados}
+
+A Tabela~\ref{tab:escalabilidade} consolida a média e o desvio padrão das três repetições via Intel RAPL nas quatro escalas.
+
+\begin{table*}[t]
+  \centering
+  \caption{Escalabilidade comparativa via Intel RAPL (média $\pm$ desvio padrão de 3 repetições, 12 req., concorrência 6).}
+  \label{tab:escalabilidade}
+  \small
+  \begin{tabular}{llrrrrrr}
+    \toprule
+    Escala & Linguagem & Tempo (s) & Vazão (req/s) & CPU (\%) & RSS (MB) & Energia (J) & EDP ($\text{J}\cdot\text{s}$) \\
+    \midrule
+    100k   & Elixir  & 0,59 $\pm$ 0,05  & 20,55 $\pm$ 1,62 & 548,97 $\pm$ 38,75 & 90,00 $\pm$ 0,15 & 31,58 $\pm$ 1,66   & 18,56 $\pm$ 2,37 \\
+    100k   & Haskell & 0,14 $\pm$ 0,01  & 88,87 $\pm$ 3,53 & 475,84 $\pm$ 3,33  & 61,44 $\pm$ 6,31 & 6,02 $\pm$ 0,25    & 0,81 $\pm$ 0,06 \\
+    \midrule
+    1M     & Elixir  & 5,90 $\pm$ 0,16  & 2,03 $\pm$ 0,06  & 537,42 $\pm$ 10,69 & 90,37 $\pm$ 0,40 & 290,97 $\pm$ 8,52  & 1715,91 $\pm$ 28,51 \\
+    1M     & Haskell & 1,26 $\pm$ 0,01  & 9,56 $\pm$ 0,10  & 506,55 $\pm$ 2,22  & 68,66 $\pm$ 1,18 & 54,89 $\pm$ 0,36   & 68,93 $\pm$ 0,31 \\
+    \midrule
+    3M     & Elixir  & 19,93 $\pm$ 1,32 & 0,61 $\pm$ 0,04  & 542,04 $\pm$ 6,25  & 91,12 $\pm$ 0,23 & 776,94 $\pm$ 35,36 & 15457,89 $\pm$ 426,49 \\
+    3M     & Haskell & 3,91 $\pm$ 0,05  & 3,07 $\pm$ 0,04  & 506,07 $\pm$ 4,65  & 71,81 $\pm$ 0,00 & 161,41 $\pm$ 1,35  & 630,48 $\pm$ 3,46 \\
+    \midrule
+    6,36M  & Elixir  & 45,04 $\pm$ 0,84 & 0,26 $\pm$ 0,01  & 560,95 $\pm$ 2,66  & 89,30 $\pm$ 1,44 & 1539,80 $\pm$ 5,97 & 69355,61 $\pm$ 1244,98 \\
+    6,36M  & Haskell & 9,26 $\pm$ 0,65  & 1,30 $\pm$ 0,10  & 506,57 $\pm$ 3,73  & 74,50 $\pm$ 2,32 & 342,15 $\pm$ 9,26  & 3170,37 $\pm$ 276,17 \\
+    \bottomrule
+  \end{tabular}
+\end{table*}
+
+Respondendo à RQ1, a Figura~\ref{fig:energy_throughput} compara diretamente a energia total consumida e a vazão alcançada nas quatro escalas. Haskell consumiu substancialmente menos energia em todos os cenários, mantendo desvios padrão reduzidos entre as três repetições. Em 100 mil registros, Haskell gastou 6,02~J contra 31,58~J de Elixir, alcançando economia de 80,9\%. Em 1 milhão de registros, a economia foi de 81,1\%, com 54,89~J contra 290,97~J. Em 3 milhões, Haskell economizou 79,2\%, consumindo 161,41~J contra 776,94~J. No conjunto completo de 6,36 milhões de registros, Haskell gastou 342,15~J contra 1539,80~J de Elixir, obtendo redução de 77,8\% na energia total e um produto energia-atraso 21,9$\times$ menor, de 3170,37 contra 69355,61~$\text{J}\cdot\text{s}$.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\columnwidth]{../codicoFOnte/monitor/fig_energy_throughput.pdf}
+  \caption{Consumo energético (J) e vazão (req/s) com barras de desvio padrão de 100k a 6,36M registros.}
+  \Description{Gráfico de barras comparando energia e vazão entre Elixir e Haskell.}
+  \label{fig:energy_throughput}
+\end{figure}
+
+Para a RQ2, a Figura~\ref{fig:cpu_memory} exibe o uso de CPU em múltiplos núcleos e o pico de memória física RSS. Haskell atingiu vazão de 4,32$\times$ a 5,03$\times$ maior em todas as escalas, chegando a 88,87 contra 20,55~req/s em 100k, 9,56 contra 2,03~req/s em 1M, 3,07 contra 0,61~req/s em 3M e 1,30 contra 0,26~req/s em 6,36M. Ao mesmo tempo, Haskell manteve menor uso médio de CPU, variando de 476\% a 507\% contra 537\% a 561\% em Elixir, além de menor pico de memória RSS em todos os cenários, de 61,44 a 74,50~MB contra 89,30 a 91,12~MB em Elixir. Isso confirma que o menor tempo de processamento, somado a uma demanda ligeiramente menor de CPU nos lotes concorrentes, determinou a economia energética observada via Intel RAPL.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\columnwidth]{../codicoFOnte/monitor/fig_cpu_memory.pdf}
+  \caption{Utilização de CPU multi-core (\%) e pico de memória RSS (MB) de 100k a 6,36M registros.}
+  \Description{Gráfico de barras comparando CPU e memória RSS entre Elixir e Haskell.}
+  \label{fig:cpu_memory}
+\end{figure}
+
+Respondendo à RQ3, a Tabela~\ref{tab:operacoes} e a Figura~\ref{fig:ops} detalham o custo individual de uma requisição isolada para cada uma das seis operações sobre os 6,36 milhões de registros completos. Na paginação simples de 20 itens em \texttt{/ui/\allowbreak transactions}, tanto Elixir em 0,0007~s quanto Haskell em 0,0002~s encerraram a leitura imediatamente graças ao fluxo contínuo, consumindo energia residual de 0,02~J e 0,00~J. Já nas cinco operações que exigem leitura integral do arquivo de 493~MB, isto é, filtro por horas, agrupamento por tipo, estatísticas, \textit{top} 10 e relatório consolidado, Elixir consumiu de 367,57~J a 448,33~J por requisição, enquanto Haskell gastou apenas de 53,83~J a 64,87~J. Em ambas as linguagens, a rota de relatório consolidado foi a mais custosa em energia por combinar múltiplos mapas de agregação, totalização e seleção das maiores transações em uma única leitura.
+
+\begin{table}[H]
+  \centering
+  \caption{Custo individual por operação via Intel RAPL no \textit{dataset} completo (6,36M registros).}
+  \label{tab:operacoes}
+  \scriptsize
+  \setlength{\tabcolsep}{3.5pt}
+  \begin{tabular}{llrrrr}
+    \toprule
+    Operação & Linguagem & Tempo (s) & CPU (\%) & Energia (J) & EDP ($\text{J}\cdot\text{s}$) \\
+    \midrule
+    Paginação    & Elixir  & 0,0007 & 0,00   & 0,02   & 0,00 \\
+    Paginação    & Haskell & 0,0002 & 101,89 & 0,00   & 0,00 \\
+    \midrule
+    Filtro (h)   & Elixir  & 16,30  & 145,65 & 367,57 & 5991,07 \\
+    Filtro (h)   & Haskell & 1,94   & 149,17 & 54,06  & 105,14 \\
+    \midrule
+    Por Tipo     & Elixir  & 17,24  & 152,86 & 437,33 & 7541,47 \\
+    Por Tipo     & Haskell & 2,16   & 151,17 & 58,74  & 126,62 \\
+    \midrule
+    Estatísticas & Elixir  & 17,17  & 145,79 & 401,17 & 6887,63 \\
+    Estatísticas & Haskell & 1,97   & 153,29 & 53,83  & 106,23 \\
+    \midrule
+    Top 10       & Elixir  & 15,23  & 150,94 & 394,42 & 6007,38 \\
+    Top 10       & Haskell & 2,04   & 147,32 & 56,18  & 114,62 \\
+    \midrule
+    Relatório    & Elixir  & 16,90  & 145,41 & 448,33 & 7578,52 \\
+    Relatório    & Haskell & 2,44   & 148,88 & 64,87  & 158,13 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\columnwidth]{../codicoFOnte/monitor/fig_ops.pdf}
+  \caption{Consumo energético por operação individual no \textit{dataset} completo PaySim (6,36M registros).}
+  \Description{Gráfico de barras comparando o gasto em Joules por operação.}
+  \label{fig:ops}
+\end{figure}
+
+A Tabela~\ref{tab:ganhos} resume os ganhos relativos de Haskell, com economia energética de 77,8\% a 81,1\% nas escalas e de 85,3\% a 86,6\% nas operações completas, alcançando razão de EDP até 64,8$\times$ nas estatísticas.
+
+\begin{table}[H]
+  \centering
+  \caption{Ganhos relativos de Haskell sobre Elixir por escala e por operação.}
+  \label{tab:ganhos}
+  \scriptsize
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{lrrrr}
+    \toprule
+    Cenário / Operação & Economia Energia & Redução Tempo & Menor RSS & Razão EDP \\
+    \midrule
+    Escala 100k (12 req.)  & 80,9\% & 76,3\% & 31,7\% & 22,9$\times$ \\
+    Escala 1M (12 req.)    & 81,1\% & 78,6\% & 24,0\% & 24,9$\times$ \\
+    Escala 3M (12 req.)    & 79,2\% & 80,4\% & 21,2\% & 24,5$\times$ \\
+    Escala 6,36M (12 req.) & 77,8\% & 79,4\% & 16,6\% & 21,9$\times$ \\
+    \midrule
+    Filtro por horas (6,36M) & 85,3\% & 88,1\% & 12,9\% & 57,0$\times$ \\
+    Por Tipo (6,36M)         & 86,6\% & 87,5\% & 12,6\% & 59,6$\times$ \\
+    Estatísticas (6,36M)     & 86,6\% & 88,5\% & 12,6\% & 64,8$\times$ \\
+    Top 10 (6,36M)           & 85,8\% & 86,6\% & 12,6\% & 52,4$\times$ \\
+    Relatório (6,36M)        & 85,5\% & 85,6\% & 12,6\% & 47,9$\times$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Pelo coeficiente de variação $\text{CV} = (\sigma / \mu) \times 100\%$~\cite{wohlin2012experimentation}, onde $\sigma$ é o desvio padrão e $\mu$ a média, a dispersão da energia ficou entre 0,4\% e 5,3\% no Elixir e entre 0,7\% e 4,2\% no Haskell, confirmando alta estabilidade após o aquecimento e o isolamento do ambiente. Entre 100k e 6,36M, o volume cresceu 63,6$\times$, enquanto a energia cresceu 48,8$\times$ no Elixir e 56,8$\times$ no Haskell porque a potência fixa de repouso do computador dilui-se em execuções mais longas. Normalizando pelos 5,92~GB lidos em um lote completo de 12 requisições, Elixir gastou 260,1~J/GB e 128,32~J/req contra apenas 57,8~J/GB e 28,51~J/req no Haskell; em 1M, o custo por requisição foi de 24,25~J no Elixir contra 4,57~J no Haskell.
+
+Observando a potência média efetiva durante os lotes concorrentes, obtida pela razão entre a energia medida no RAPL e o tempo decorrido, nota-se que Elixir operou entre 34,2~W em 6,36M e 53,5~W em 100k, enquanto Haskell operou entre 36,9~W em 6,36M e 43,6~W em 1M. Como a potência média das duas linguagens permaneceu na mesma faixa térmica do processador, a grande diferença no gasto final em Joules foi governada pela redução drástica no tempo de processamento em código nativo. Esse efeito amplifica-se ainda mais no EDP, que cresce de 0,81 para 3170,37~$\text{J}\cdot\text{s}$ em Haskell contra um salto de 18,56 para 69355,61~$\text{J}\cdot\text{s}$ em Elixir ao atingir 6,36 milhões de transações. Em termos unitários por linha processada no conjunto completo, Elixir consumiu 20,17~$\mu\text{J}$ por transação lida contra apenas 4,48~$\mu\text{J}$ no Haskell.
+
+\section{Discussões}
+
+Os resultados apontam quatro lições práticas para a Engenharia de Software sustentável. Primeiro, a leitura em \textit{streaming} manteve a memória RSS abaixo de 92~MB até 6,36 milhões de registros nas duas linguagens, evitando falhas de memória e paginação em disco mesmo em computadores portáteis comuns. Esse comportamento comprova que processar arquivos extensos sob demanda é viável tanto na máquina virtual BEAM quanto em código nativo Haskell, mantendo previsibilidade de recursos em sistemas com alta carga de entrada.
+
+Segundo, a escolha da estrutura de texto foi decisiva para a eficiência energética. O \textit{parser} direto em \textit{ByteString} e as dobras estritas \texttt{foldl'} em código nativo GHC eliminaram milhões de alocações temporárias, superando a sobrecarga de mapas e listas dinâmicas criadas por linha na BEAM. Em linguagens funcionais, evitar conversões desnecessárias para listas encadeadas de caracteres reduz drasticamente o trabalho do coletor de lixo e melhora o aproveitamento da memória \textit{cache} do processador.
+
+Terceiro, os dados confirmam o princípio de \textit{race-to-idle}~\cite{pereira2017energy,georgiou2018analyzing}. Nas operações isoladas da Tabela~\ref{tab:operacoes}, ambas as linguagens usaram potência instantânea parecida com 145\% a 153\% de CPU, mas concluir o trabalho de 7$\times$ a 8$\times$ mais rápido reduziu o EDP de Haskell em até 64,8$\times$ na rota de estatísticas gerais. Quarto, para equipes de desenvolvimento, Haskell destaca-se em cargas analíticas pesadas com economia energética superior a 77\%, enquanto Elixir oferece consumo residual de 0,02~J em consultas curtas como paginação, aliado à tolerância a falhas e supervisão de processos da BEAM. Assim, decisões arquiteturais devem considerar o perfil predominante das rotas críticas ao escolher o ecossistema funcional.
+
+Em escala de produção, a diferença entre 57,8~J/GB no Haskell e 260,1~J/GB no Elixir representa uma redução direta de demanda elétrica e de geração de calor em servidores que processam grandes volumes diários de transações financeiras. Embora a máquina virtual BEAM ofereça maior facilidade de uso para sistemas distribuídos tolerantes a falhas, os resultados mostram que delegar rotinas intensivas de análise de arquivos a módulos nativos compilados traz ganhos expressivos de sustentabilidade sem exigir memória adicional. Em arquiteturas modernas baseadas em microsserviços, combinar um orquestrador resiliente com serviços analíticos nativos pode equilibrar disponibilidade e eficiência energética.
+
+Do ponto de vista metodológico, o uso de módulos nativos de medição com Intel RAPL em sessão isolada mostrou-se eficaz para capturar diferenças reais entre os ambientes de execução sem introduzir ruído de clientes HTTP externos. A coerência entre os ganhos observados nos lotes concorrentes e nas rotas individuais reforça que a vantagem do código nativo persiste tanto sob concorrência quanto em execuções sequenciais.
+
+Adicionalmente, as medições isoladas em 6,36 milhões de registros mostram que o consumo de memória manteve-se praticamente constante entre diferentes tipos de operação: cerca de 86,9~MB no Elixir e 75,9~MB no Haskell, independentemente de a consulta realizar apenas paginação ou gerar o relatório financeiro completo. Na paginação de 20 registros, a diferença de CPU registrada entre Elixir e Haskell decorre do tempo de execução abaixo de 1 milissegundo, inferior à janela de amostragem de 10~ms dos contadores do núcleo Linux, resultando em energia efetivamente desprezível em ambas as plataformas.
+
+\section{Ameaças à Validade}
+
+Seguindo a classificação de Wohlin et al.~\cite{wohlin2012experimentation}, na validade interna o Intel RAPL mede todo o pacote do processador, podendo incluir processos básicos do sistema operacional; mitigamos esse risco encerrando todos os aplicativos gráficos, deixando apenas o terminal aberto e executando aquecimento prévio e três repetições por escala. Além disso, o escalonamento térmico do processador portátil e o \textit{cache} de disco do sistema operacional podem variar em execuções contínuas; a baixa variação medida pelo coeficiente confirma que o impacto foi mínimo. Na validade externa, testou-se uma carga CSV local sem banco de dados externo, rede remota ou criptografia TLS, cenários nos quais a latência externa pode reduzir as diferenças relativas entre as linguagens. Na validade de construção, evitaram-se bibliotecas externas de análise de CSV para medir exclusivamente o núcleo das duas linguagens e suas bibliotecas padrão, garantindo igualdade de condições entre as implementações.
+
+\section{Conclusão e Trabalhos Futuros}
+
+Este trabalho avaliou a eficiência energética e o desempenho de Elixir e Haskell em uma aplicação web SSR pura sobre 100\% do conjunto real PaySim com 6.362.620 registros, utilizando medição física direta via Intel RAPL em sessão isolada de terminal. Respondendo à RQ1, Haskell economizou de 77,8\% a 81,1\% de energia nos lotes concorrentes com EDP até 24,9$\times$ menor. Na RQ2, a maior vazão de até 5,03$\times$, o menor uso médio de CPU nos lotes e a menor memória RSS explicam essa economia expressiva. Na RQ3, a leitura em \textit{streaming} manteve a memória estável abaixo de 92~MB até o conjunto completo e a vantagem energética de Haskell chegou a 86,6\% nas operações de leitura integral, reduzindo o gasto unitário de 20,17~$\mu\text{J}$ para 4,48~$\mu\text{J}$ por transação processada, enquanto a paginação consumiu energia residual em ambas.
+
+Esses achados demonstram que a escolha do modelo de execução funcional impacta diretamente a sustentabilidade de serviços web reais. Mesmo mantendo a clareza e a expressividade da programação funcional, a compilação nativa aliada ao controle estrito de avaliação e de representação de texto evita desperdícios energéticos em larga escala.
+
+Como trabalhos futuros, pretende-se incorporar cenários com persistência em banco de dados relacional PostgreSQL, avaliar o comportamento energético sob tráfego de rede distribuído com múltiplos clientes simultâneos e comparar outras linguagens funcionais e multiparadigma, como OCaml e Rust, sob a mesma arquitetura web. Também se planeja investigar o impacto de compiladores e coletores de lixo alternativos, bem como testar estratégias híbridas que deleguem apenas agregações pesadas a bibliotecas nativas.
+
+\section*{Utilização de Inteligência Artificial}
+
+Neste trabalho, o modelo de Inteligência Artificial Gemini Versão Pro foi utilizado para revisão textual e para a criação dos gráficos em Python com base nos resultados salvos em arquivos \texttt{.txt}.
+
+\section*{Disponibilidade de Artefatos}
+
+Todo o código-fonte das aplicações web SSR em Elixir e Haskell, os módulos nativos de \textit{benchmark}, os arquivos de dependências, os resultados brutos \texttt{results.txt} e \texttt{results\_ops.txt}, o \textit{script} de geração dos gráficos e as instruções de execução no arquivo \texttt{README.md} estão disponíveis publicamente no repositório do projeto\footnote{Repositório do projeto: \url{https://github.com/Naliat/TrabArtigoQualidadeSoftware}} para plena reprodutibilidade do estudo.
+
+\clearpage
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{refs}
+
+\end{document}

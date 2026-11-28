@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Análise Financeira PaySim — Elixir vs Haskell</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 24px;
+    }
+    .container { max-width: 1100px; margin: 0 auto; }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 24px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 16px;
+    }
+    h1 { margin: 0; font-size: 1.4rem; }
+    .badge {
+      background: #1d4ed8;
+      color: #fff;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+    }
+    .card h3 { margin: 0 0 10px 0; font-size: 0.95rem; color: var(--accent); }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    input {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 6px 10px;
+      border-radius: 6px;
+      width: 85px;
+    }
+    button {
+      background: var(--accent);
+      color: #0f172a;
+      border: none;
+      padding: 7px 14px;
+      border-radius: 6px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { opacity: 0.9; }
+    .meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-bottom: 12px;
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .kpi {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+    }
+    .kpi .label { font-size: 0.78rem; color: var(--muted); }
+    .kpi .val { font-size: 1.15rem; font-weight: 700; margin-top: 4px; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+      margin-top: 8px;
+    }
+    th, td {
+      text-align: left;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    th { color: var(--muted); font-weight: 600; }
+    .fraud { color: var(--danger); font-weight: 700; }
+    pre {
+      background: var(--bg);
+      padding: 12px;
+      border-radius: 8px;
+      overflow-x: auto;
+      font-size: 0.8rem;
+      color: #cbd5e1;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Sistema de Análise Financeira (PaySim)</h1>
+        <small style="color: var(--muted)">Comparativo de Eficiência Energética — Programação Funcional</small>
+      </div>
+      <div class="badge" id="backendBadge">Conectando...</div>
+    </header>
+
+    <div class="controls">
+      <div class="card">
+        <h3>1. Consultar Transações</h3>
+        <div class="row">
+          Offset <input type="number" id="offset" value="0" min="0" />
+          Limit <input type="number" id="limit" value="15" min="1" max="100" />
+          <button onclick="loadTransactions()">Consultar</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>2. Filtrar por Período (Horas)</h3>
+        <div class="row">
+          Início <input type="number" id="startStep" value="1" min="1" />
+          Fim <input type="number" id="endStep" value="168" min="1" />
+          <button onclick="loadFilter()">Filtrar</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>3. Agrupar & Estatísticas</h3>
+        <div class="row">
+          <button onclick="loadByCategory()">Por Tipo</button>
+          <button onclick="loadStats()">Estatísticas</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>4. Maiores & Relatório</h3>
+        <div class="row">
+          Top N <input type="number" id="topN" value="10" min="1" max="50" />
+          <button onclick="loadTop()">Maiores</button>
+          <button onclick="loadReport()">Relatório</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="meta">
+        <span id="endpointLabel">Selecione uma operação acima</span>
+        <span id="latencyLabel"></span>
+      </div>
+      <div id="output">Carregando estatísticas iniciais...</div>
+    </div>
+  </div>
+
+  <script>
+    const port = window.location.port;
+    const langGuess = port === "4100" || port === "4000" ? "Haskell (GHC Nativo)" : "Elixir (BEAM VM)";
+
+    async function apiFetch(path) {
+      const t0 = performance.now();
+      const res = await fetch(path);
+      const data = await res.json();
+      const dt = (performance.now() - t0).toFixed(2);
+      document.getElementById("endpointLabel").textContent = "GET " + path;
+      document.getElementById("latencyLabel").textContent = "Tempo de resposta: " + dt + " ms";
+      return data;
+    }
+
+    function fmtMoney(v) {
+      return Number(v).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function renderTxTable(rows) {
+      if (!rows || rows.length === 0) return "<p>Nenhum registro encontrado.</p>";
+      let html = "<table><thead><tr><th>Step (h)</th><th>Tipo</th><th>Valor</th><th>Origem</th><th>Saldo Ant.</th><th>Saldo Novo</th><th>Destino</th><th>Fraude</th></tr></thead><tbody>";
+      for (const r of rows) {
+        html += `<tr>
+          <td>${r.step}</td>
+          <td>${r.type}</td>
+          <td>R$ ${fmtMoney(r.amount)}</td>
+          <td>${r.name_orig}</td>
+          <td>${fmtMoney(r.old_balance_org)}</td>
+          <td>${fmtMoney(r.new_balance_orig)}</td>
+          <td>${r.name_dest}</td>
+          <td class="${r.is_fraud ? 'fraud' : ''}">${r.is_fraud ? 'SIM' : 'Não'}</td>
+        </tr>`;
+      }
+      return html + "</tbody></table>";
+    }
+
+    async function init() {
+      try {
+        const h = await apiFetch("/health");
+        document.getElementById("backendBadge").textContent = `${langGuess} • ${h.records.toLocaleString("pt-BR")} registros`;
+        loadStats();
+      } catch (e) {
+        document.getElementById("backendBadge").textContent = "Erro de conexão";
+      }
+    }
+
+    async function loadTransactions() {
+      const off = document.getElementById("offset").value;
+      const lim = document.getElementById("limit").value;
+      const d = await apiFetch(`/transactions?offset=${off}&limit=${lim}`);
+      document.getElementById("output").innerHTML = renderTxTable(d.data);
+    }
+
+    async function loadFilter() {
+      const s = document.getElementById("startStep").value;
+      const e = document.getElementById("endStep").value;
+      const d = await apiFetch(`/transactions/filter?start_step=${s}&end_step=${e}`);
+      document.getElementById("output").innerHTML = `
+        <div class="kpi-grid">
+          <div class="kpi"><div class="label">Intervalo (step)</div><div class="val">${d.start_step}h – ${d.end_step}h</div></div>
+          <div class="kpi"><div class="label">Transações</div><div class="val">${d.count.toLocaleString("pt-BR")}</div></div>
+          <div class="kpi"><div class="label">Volume Total</div><div class="val">R$ ${fmtMoney(d.total_amount)}</div></div>
+        </div>
+        <h4>Amostra (primeiras 20)</h4>
+        ${renderTxTable(d.sample)}
+      `;
+    }
+
+    async function loadByCategory() {
+      const d = await apiFetch("/transactions/by-category");
+      let html = "<table><thead><tr><th>Tipo de Operação</th><th>Quantidade</th><th>Total</th><th>Média</th><th>Fraudes</th></tr></thead><tbody>";
+      for (const c of d.categories) {
+        html += `<tr><td>${c.type}</td><td>${c.count.toLocaleString("pt-BR")}</td><td>R$ ${fmtMoney(c.total)}</td><td>R$ ${fmtMoney(c.average)}</td><td class="${c.fraud_count ? 'fraud' : ''}">${c.fraud_count}</td></tr>`;
+      }
+      document.getElementById("output").innerHTML = html + "</tbody></table>";
+    }
+
+    async function loadStats() {
+      const d = await apiFetch("/transactions/stats");
+      document.getElementById("output").innerHTML = `
+        <div class="kpi-grid">
+          <div class="kpi"><div class="label">Total de Registros</div><div class="val">${d.total_count.toLocaleString("pt-BR")}</div></div>
+          <div class="kpi"><div class="label">Volume Total</div><div class="val">R$ ${fmtMoney(d.total_amount)}</div></div>
+          <div class="kpi"><div class="label">Média por Transação</div><div class="val">R$ ${fmtMoney(d.average_amount)}</div></div>
+          <div class="kpi"><div class="label">Delta Médio Saldo Orig.</div><div class="val">R$ ${fmtMoney(d.average_origin_balance_delta)}</div></div>
+          <div class="kpi"><div class="label">Maior Transação</div><div class="val">R$ ${fmtMoney(d.max_amount)}</div></div>
+          <div class="kpi"><div class="label">Fraudes Detectadas</div><div class="val fraud">${d.fraud_count}</div></div>
+        </div>
+      `;
+    }
+
+    async function loadTop() {
+      const n = document.getElementById("topN").value;
+      const d = await apiFetch(`/transactions/top?n=${n}`);
+      document.getElementById("output").innerHTML = renderTxTable(d.data);
+    }
+
+    async function loadReport() {
+      const d = await apiFetch("/reports/financial");
+      let catRows = d.by_type.map(t => `<tr><td>${t.type}</td><td>${t.count.toLocaleString("pt-BR")}</td><td>R$ ${fmtMoney(t.total)}</td></tr>`).join("");
+      document.getElementById("output").innerHTML = `
+        <div class="kpi-grid">
+          <div class="kpi"><div class="label">Registros</div><div class="val">${d.summary.total_count.toLocaleString("pt-BR")}</div></div>
+          <div class="kpi"><div class="label">Volume Total</div><div class="val">R$ ${fmtMoney(d.summary.total_amount)}</div></div>
+          <div class="kpi"><div class="label">Fraudes</div><div class="val fraud">${d.summary.fraud_count}</div></div>
+          <div class="kpi"><div class="label">Dias Simulados</div><div class="val">${d.daily_totals.length}</div></div>
+        </div>
+        <h4>Totais por Tipo</h4>
+        <table><thead><tr><th>Tipo</th><th>Quantidade</th><th>Total</th></tr></thead><tbody>${catRows}</tbody></table>
+        <h4 style="margin-top:16px">Top 5 Maiores Transações</h4>
+        ${renderTxTable(d.top_5_transactions)}
+      `;
+    }
+
+    init();
+  </script>
+</body>
+</html>

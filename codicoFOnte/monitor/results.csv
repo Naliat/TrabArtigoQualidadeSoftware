@@ -1,0 +1,7 @@
+language,volume,requests,elapsed_s,throughput_rps,cpu_pct_multicore,cpu_pct_norm,peak_rss_mb,avg_rss_mb,energy_j,energy_per_req_j,energy_source
+elixir,10k,60,0.0653,918.77,566.58,47.21,117.11,110.77,1.66,0.0277,tdp_model
+haskell,10k,60,0.0511,1174.27,254.42,21.2,64.36,57.19,0.81,0.0135,tdp_model
+elixir,100k,60,0.8145,73.66,579.47,48.29,289.32,262.38,21.07,0.3512,tdp_model
+haskell,100k,60,0.2392,250.82,397.14,33.09,232.73,209.97,4.84,0.0807,tdp_model
+elixir,500k,60,6.2645,9.58,549.76,45.81,892.54,746.78,156.31,2.6051,tdp_model
+haskell,500k,60,0.8358,71.79,404.4,33.7,811.45,807.48,17.11,0.2851,tdp_model
