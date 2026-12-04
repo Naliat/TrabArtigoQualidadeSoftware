@@ -5,11 +5,11 @@ defmodule ApiElixir.HtmlView do
     <html lang="pt-BR">
     <head>
       <meta charset="UTF-8">
-      <title>#{title} — Elixir SSR</title>
+      <title>#{title}</title>
       <style>
         body { font-family: sans-serif; background: #0f172a; color: #f8fafc; margin: 24px; }
         .wrap { max-width: 1050px; margin: 0 auto; }
-        header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #334155; padding-bottom: 12px; margin-bottom: 16px; }
+        header { display: flex; justify-content: space-between; align-items: center; padding-bottom: 12px; margin-bottom: 16px; }
         .badge { background: #6b21a8; padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: bold; }
         nav { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
         nav a, button { background: #38bdf8; color: #0f172a; text-decoration: none; padding: 7px 12px; border-radius: 6px; font-weight: bold; font-size: 13px; border: none; cursor: pointer; }
@@ -31,7 +31,6 @@ defmodule ApiElixir.HtmlView do
         <header>
           <div>
             <h2 style="margin:0">Sistema Financeiro PaySim (SSR Puro)</h2>
-            <small style="color:#94a3b8">Renderizado 100% no servidor sem JavaScript</small>
           </div>
           <span class="badge">Elixir / BEAM &bull; #{records_count} registros</span>
         </header>

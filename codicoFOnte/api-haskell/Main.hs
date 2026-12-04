@@ -1,6 +1,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE BangPatterns #-}
 
+import Prelude hiding (foldl')
 import Control.Concurrent (forkIO, getNumCapabilities, newEmptyMVar, putMVar, takeMVar)
 import Control.Exception (SomeException, catch, finally)
 import Control.Monad (forM_, forever, replicateM)
@@ -111,10 +112,10 @@ htmlLayout title cnt bodyHtml =
   C.concat
     [ "<!DOCTYPE html><html lang=\"pt-BR\"><head><meta charset=\"UTF-8\"><title>"
     , title
-    , " — Haskell SSR</title><style>"
+    , "</title><style>"
     , "body{font-family:sans-serif;background:#0f172a;color:#f8fafc;margin:24px;}"
     , ".wrap{max-width:1050px;margin:0 auto;}"
-    , "header{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #334155;padding-bottom:12px;margin-bottom:16px;}"
+    , "header{display:flex;justify-content:space-between;align-items:center;padding-bottom:12px;margin-bottom:16px;}"
     , ".badge{background:#1d4ed8;padding:6px 12px;border-radius:999px;font-size:13px;font-weight:bold;}"
     , "nav{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;}"
     , "nav a,button{background:#38bdf8;color:#0f172a;text-decoration:none;padding:7px 12px;border-radius:6px;font-weight:bold;font-size:13px;border:none;cursor:pointer;}"
@@ -128,8 +129,7 @@ htmlLayout title cnt bodyHtml =
     , ".kpi{background:#0f172a;border:1px solid #334155;border-radius:6px;padding:10px;}"
     , ".kpi small{color:#94a3b8;display:block;}.kpi strong{font-size:18px;}"
     , "</style></head><body><div class=\"wrap\"><header><div>"
-    , "<h2 style=\"margin:0\">Sistema Financeiro PaySim (SSR Puro)</h2>"
-    , "<small style=\"color:#94a3b8\">Dataset completo em streaming sem JavaScript</small></div>"
+    , "<h2 style=\"margin:0\">Sistema Financeiro PaySim (SSR Puro)</h2></div>"
     , "<span class=\"badge\">Haskell / GHC &bull; ", C.pack (show cnt), " registros</span></header>"
     , "<nav><a href=\"/\">Estatísticas</a><a href=\"/ui/transactions?offset=0&limit=20\">Transações</a>"
     , "<a href=\"/ui/by-category\">Por Tipo</a><a href=\"/ui/top?n=10\">Top 10</a>"
